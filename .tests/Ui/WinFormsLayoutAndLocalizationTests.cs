@@ -1,135 +1,91 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
-using System.Threading;
 using System.Windows.Forms;
 using MetroFramework;
 using WinAuth;
-using WinAuth.Resources;
+using WinAuth.Tests.Helpers;
 using Xunit;
 
-namespace AuthenticatorTests
+namespace WinAuth.Tests.Ui
 {
-    public class UiEnhancementTests
+    [Collection(SequentialStatefulTestCollection.Name)]
+    public class WinFormsLayoutAndLocalizationTests
     {
-        private static void RunInSta(Action action)
+        [Fact]
+        public void MetroForm_AboutForm_ButtonsPositionedAtTopRight()
         {
-            Exception? ex = null;
-            var thread = new Thread(() =>
+            StaTestHelper.RunInSta(() =>
             {
-                string originalLanguage = LanguageManager.CurrentLanguage;
-                try
+                using var form = new AboutForm();
+                form.Show();
+
+                Button? closeBtn = null;
+                Button? minBtn = null;
+                Button? maxBtn = null;
+
+                foreach (Control ctrl in form.Controls)
                 {
-                    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-                    action();
+                    if (ctrl is Button btn)
+                    {
+                        if (btn.Text == "r") closeBtn = btn;
+                        else if (btn.Text == "0") minBtn = btn;
+                        else if (btn.Text == "1" || btn.Text == "2") maxBtn = btn;
+                    }
                 }
-                catch (Exception e)
-                {
-                    ex = e;
-                }
-                finally
-                {
-                    LanguageManager.SetLanguage(originalLanguage, false);
-                }
+
+                Assert.NotNull(closeBtn);
+                Assert.True(closeBtn.Location.X > 0, $"Close button X is {closeBtn.Location.X}, expected > 0");
+                Assert.True(closeBtn.Location.X + closeBtn.Width <= form.ClientSize.Width,
+                    $"Close button right edge {closeBtn.Location.X + closeBtn.Width} exceeds ClientSize.Width {form.ClientSize.Width}");
+
+                int originalWidth = form.Width;
+                form.Width = originalWidth - 140;
+
+                Assert.True(closeBtn.Location.X > 0, $"After shrink, Close button X is {closeBtn.Location.X}, expected > 0");
+                Assert.True(closeBtn.Location.X + closeBtn.Width <= form.ClientSize.Width,
+                    "After shrink, Close button right edge exceeds ClientSize.Width");
+
+                form.Width = originalWidth + 100;
+                Assert.True(closeBtn.Location.X > 0);
+                Assert.True(closeBtn.Location.X + closeBtn.Width <= form.ClientSize.Width);
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            if (ex != null)
-            {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw();
-            }
         }
 
         [Fact]
-        public void LanguageJson_ContainsAllRequiredKeysAndUpdatedCopyright()
+        public void MetroForm_UpdateCheckForm_ButtonsPositionedAtTopRight()
         {
-            var en = LanguageManager.GetDictionary(LanguageManager.English);
-            var ja = LanguageManager.GetDictionary(LanguageManager.Japanese);
-
-            Assert.NotNull(en);
-            Assert.NotNull(ja);
-            Assert.True(en.Count >= 130, $"Expected >= 130 keys in English.json, actual {en.Count}");
-            Assert.Equal(en.Count, ja.Count);
-
-            foreach (string key in en.Keys)
+            StaTestHelper.RunInSta(() =>
             {
-                Assert.True(ja.ContainsKey(key), $"Japanese.json is missing key '{key}'");
-                Assert.False(string.IsNullOrWhiteSpace(en[key]), $"English.json key '{key}' is empty");
-                Assert.False(string.IsNullOrWhiteSpace(ja[key]), $"Japanese.json key '{key}' is empty");
-            }
+                using var form = new UpdateCheckForm();
+                form.Show();
 
-            Assert.Contains("MenuLanguage", en.Keys);
-            Assert.Contains("LanguageJapanese", en.Keys);
-            Assert.Contains("LanguageEnglish", en.Keys);
-            Assert.Contains("Copyright © 2013-2026 Colin Mackie / Modified 2026 CTD Networks Co., Ltd.", en["_AboutForm_aboutLabel_"]);
-            Assert.Contains("Copyright © 2013-2026 Colin Mackie / Modified 2026 CTD Networks Co., Ltd.", ja["_AboutForm_aboutLabel_"]);
-        }
+                Button? closeBtn = null;
+                foreach (Control ctrl in form.Controls)
+                {
+                    if (ctrl is Button btn && btn.Text == "r")
+                    {
+                        closeBtn = btn;
+                        break;
+                    }
+                }
 
-        [Theory]
-        [InlineData("ja-JP", "Japanese")]
-        [InlineData("ja", "Japanese")]
-        [InlineData("en-US", "English")]
-        [InlineData("en-GB", "English")]
-        [InlineData("fr-FR", "English")]
-        [InlineData("de-DE", "English")]
-        [InlineData("zh-CN", "English")]
-        [InlineData("ko-KR", "English")]
-        public void LanguageManager_DetectSystemLanguage_FollowsCultureAndFallbacksToEnglish(string cultureName, string expected)
-        {
-            var culture = CultureInfo.GetCultureInfo(cultureName);
-            string actual = LanguageManager.DetectSystemLanguage(culture);
-            Assert.Equal(expected, actual);
-        }
+                Assert.NotNull(closeBtn);
+                Assert.True(closeBtn.Location.X > 0);
+                Assert.True(closeBtn.Location.X + closeBtn.Width <= form.ClientSize.Width);
 
-        [Fact]
-        public void LanguageManager_ResolveInitialLanguage_PrioritizesSavedSettingAndFallbacksInvalid()
-        {
-            var jaCulture = CultureInfo.GetCultureInfo("ja-JP");
-            var enCulture = CultureInfo.GetCultureInfo("en-US");
-            var frCulture = CultureInfo.GetCultureInfo("fr-FR");
-
-            Assert.Equal("Japanese", LanguageManager.ResolveInitialLanguage("Japanese", enCulture));
-            Assert.Equal("English", LanguageManager.ResolveInitialLanguage("English", jaCulture));
-            Assert.Equal("English", LanguageManager.ResolveInitialLanguage("French", jaCulture));
-            Assert.Equal("English", LanguageManager.ResolveInitialLanguage("..\\..\\bad", jaCulture));
-
-            Assert.Equal("Japanese", LanguageManager.ResolveInitialLanguage(null, jaCulture));
-            Assert.Equal("English", LanguageManager.ResolveInitialLanguage("", frCulture));
-        }
-
-        [Fact]
-        public void LanguageManager_CustomResourceManager_FallbacksToEnglishOnMissingKey()
-        {
-            string tempDir = Path.Combine(Path.GetTempPath(), "WinAuthLangTest_" + Guid.NewGuid().ToString("N"));
-            string langDir = Path.Combine(tempDir, "Language");
-            Directory.CreateDirectory(langDir);
-            try
-            {
-                File.WriteAllText(Path.Combine(langDir, "Japanese.json"), "{\"MenuAbout\":\"バージョン情報テスト\"}");
-                var partialDict = LanguageManager.GetDictionary(LanguageManager.Japanese, tempDir);
-                Assert.Single(partialDict);
-                Assert.Equal("バージョン情報テスト", partialDict["MenuAbout"]);
-
-                // Built-in fallback check
-                LanguageManager.SetLanguage(LanguageManager.Japanese, false);
-                Assert.Equal("バージョン情報", WinAuthMain.StringResources.GetString("MenuAbout"));
-                Assert.Equal("About", LanguageManager.GetString("MenuAbout", "UnknownLanguage"));
-            }
-            finally
-            {
-                Directory.Delete(tempDir, true);
-            }
+                form.Width = 350;
+                Assert.True(closeBtn.Location.X > 0);
+                Assert.True(closeBtn.Location.X + closeBtn.Width <= form.ClientSize.Width);
+            });
         }
 
         [Fact]
         public void WinAuthForm_OptionsMenu_HasLanguageSubmenuBetweenAboutAndExit()
         {
-            RunInSta(() =>
+            StaTestHelper.RunInSta(() =>
             {
                 LanguageManager.SetLanguage(LanguageManager.English, false);
                 var config = new WinAuthConfig();
@@ -169,122 +125,74 @@ namespace AuthenticatorTests
         [Fact]
         public void WinAuthForm_ManualLanguageSwitch_UpdatesUiImmediatelyAndPersistsXml()
         {
-            string tempDir = Path.Combine(Path.GetTempPath(), "WinAuthLangPersist_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(tempDir);
-            string xmlPath = Path.Combine(tempDir, "winauth.xml");
+            using var temp = new TempDirectoryScope("WinAuthLangPersist_");
+            string xmlPath = temp.GetFilePath("winauth.xml");
             File.WriteAllText(xmlPath, @"<?xml version=""1.0"" encoding=""utf-8""?>
 <WinAuth version=""4.0"">
 </WinAuth>");
 
-            try
+            StaTestHelper.RunInSta(() =>
             {
-                RunInSta(() =>
-                {
-                    LanguageManager.SetLanguage(LanguageManager.English, false);
-                    var config = WinAuthHelper.LoadConfig(null, xmlPath);
-                    using var form = new WinAuthForm(config);
-                    form.Show();
+                LanguageManager.SetLanguage(LanguageManager.English, false);
+                var config = WinAuthHelper.LoadConfig(null, xmlPath);
+                using var form = new WinAuthForm(config);
+                form.Show();
 
-                    var addBtn = form.Controls.Find("addAuthenticatorButton", true).First();
-                    var introLbl = form.Controls.Find("introLabel", true).First();
-                    Assert.Equal("Add", addBtn.Text);
+                var addBtn = form.Controls.Find("addAuthenticatorButton", true).First();
+                var introLbl = form.Controls.Find("introLabel", true).First();
+                Assert.Equal("Add", addBtn.Text);
 
-                    form.SetUiLanguage(LanguageManager.Japanese, persistToRegistry: false);
-                    Assert.Equal("追加", addBtn.Text);
-                    Assert.Contains("「追加」", introLbl.Text);
-                    Assert.Equal("Japanese", config.Language);
+                form.SetUiLanguage(LanguageManager.Japanese, persistToRegistry: false);
+                Assert.Equal("追加", addBtn.Text);
+                Assert.Contains("「追加」", introLbl.Text);
+                Assert.Equal("Japanese", config.Language);
 
-                    form.SetUiLanguage(LanguageManager.English, persistToRegistry: false);
-                    Assert.Equal("Add", addBtn.Text);
-                    Assert.Equal("English", config.Language);
+                form.SetUiLanguage(LanguageManager.English, persistToRegistry: false);
+                Assert.Equal("Add", addBtn.Text);
+                Assert.Equal("English", config.Language);
 
-                    form.SetUiLanguage(LanguageManager.Japanese, persistToRegistry: false);
-                    form.Close();
-                });
+                form.SetUiLanguage(LanguageManager.Japanese, persistToRegistry: false);
+                form.Close();
+            });
 
-                string savedXml = File.ReadAllText(xmlPath);
-                Assert.Contains("<language>Japanese</language>", savedXml);
+            string savedXml = File.ReadAllText(xmlPath);
+            Assert.Contains("<language>Japanese</language>", savedXml);
 
-                string preReadLang = WinAuthHelper.ReadLanguageFromConfigFile(xmlPath);
-                Assert.Equal("Japanese", preReadLang);
-                Assert.Equal("Japanese", LanguageManager.ResolveInitialLanguage(preReadLang, CultureInfo.GetCultureInfo("en-US")));
-            }
-            finally
-            {
-                Directory.Delete(tempDir, true);
-            }
+            string preReadLang = WinAuthHelper.ReadLanguageFromConfigFile(xmlPath);
+            Assert.Equal("Japanese", preReadLang);
+            Assert.Equal("Japanese", LanguageManager.ResolveInitialLanguage(preReadLang, CultureInfo.GetCultureInfo("en-US")));
         }
 
         [Fact]
         public void WinAuthForm_ReadOnlyConfig_LanguageSwitchDoesNotOverwriteFile()
         {
-            string tempDir = Path.Combine(Path.GetTempPath(), "WinAuthReadOnlyLang_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(tempDir);
-            string xmlPath = Path.Combine(tempDir, "winauth.xml");
+            using var temp = new TempDirectoryScope("WinAuthReadOnlyLang_");
+            string xmlPath = temp.GetFilePath("winauth.xml");
             string initialXml = @"<?xml version=""1.0"" encoding=""utf-8""?>
 <WinAuth version=""4.5"">
 </WinAuth>";
             File.WriteAllText(xmlPath, initialXml);
 
-            try
+            StaTestHelper.RunInSta(() =>
             {
-                RunInSta(() =>
-                {
-                    LanguageManager.SetLanguage(LanguageManager.English, false);
-                    var config = WinAuthHelper.LoadConfig(null, xmlPath);
-                    Assert.True(config.IsReadOnly);
+                LanguageManager.SetLanguage(LanguageManager.English, false);
+                var config = WinAuthHelper.LoadConfig(null, xmlPath);
+                Assert.True(config.IsReadOnly);
 
-                    using var form = new WinAuthForm(config);
-                    form.Show();
-                    form.SetUiLanguage(LanguageManager.Japanese, persistToRegistry: false);
-                    Assert.Equal("Japanese", LanguageManager.CurrentLanguage);
-                    form.Close();
-                });
+                using var form = new WinAuthForm(config);
+                form.Show();
+                form.SetUiLanguage(LanguageManager.Japanese, persistToRegistry: false);
+                Assert.Equal("Japanese", LanguageManager.CurrentLanguage);
+                form.Close();
+            });
 
-                Assert.Equal(initialXml, File.ReadAllText(xmlPath));
-            }
-            finally
-            {
-                Directory.Delete(tempDir, true);
-            }
-        }
-
-        [Fact]
-        public void WinAuthConfig_EncryptedConfig_ReadsLanguageBeforeDecryption()
-        {
-            string tempDir = Path.Combine(Path.GetTempPath(), "WinAuthEncLang_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(tempDir);
-            string xmlPath = Path.Combine(tempDir, "winauth.xml");
-
-            try
-            {
-                var config = new WinAuthConfig();
-                config.Filename = xmlPath;
-                config.Language = LanguageManager.Japanese;
-                config.PasswordType = Authenticator.PasswordTypes.Explicit;
-                config.Password = "TestPass123!";
-                var auth = new WinAuthAuthenticator
-                {
-                    Name = "TestAccount",
-                    AuthenticatorData = new GoogleAuthenticator()
-                };
-                ((GoogleAuthenticator)auth.AuthenticatorData).Enroll("JBSWY3DPEHPK3PXP");
-                config.Add(auth);
-                WinAuthHelper.SaveConfig(config);
-
-                string preRead = WinAuthHelper.ReadLanguageFromConfigFile(xmlPath);
-                Assert.Equal("Japanese", preRead);
-            }
-            finally
-            {
-                Directory.Delete(tempDir, true);
-            }
+            Assert.Equal(initialXml, File.ReadAllText(xmlPath));
         }
 
         [Fact]
         public void AboutForm_DisplaysUpdatedCopyrightAndSufficientHeight()
         {
-            RunInSta(() =>
+            StaTestHelper.RunInSta(() =>
             {
                 foreach (string lang in new[] { LanguageManager.English, LanguageManager.Japanese })
                 {
@@ -304,7 +212,7 @@ namespace AuthenticatorTests
         [Fact]
         public void WinAuthForm_VersionLabel_PositionedBelowButtonsAndTracksResize()
         {
-            RunInSta(() =>
+            StaTestHelper.RunInSta(() =>
             {
                 LanguageManager.SetLanguage(LanguageManager.English, false);
                 var config = new WinAuthConfig { AutoSize = false, Width = 420, Height = 260 };
@@ -337,7 +245,7 @@ namespace AuthenticatorTests
         [Fact]
         public void Fonts_HighVisibilityAppliedAndWebdingsPreservedAndListItemFitsHeight()
         {
-            RunInSta(() =>
+            StaTestHelper.RunInSta(() =>
             {
                 string uiFontName = UiFontHelper.GetUiFontFamilyName();
                 string monoFontName = UiFontHelper.GetMonoFontFamilyName();
@@ -388,7 +296,7 @@ namespace AuthenticatorTests
         [Fact]
         public void AutoSize_DefaultIsTrueAndCheckedInOptionsMenu()
         {
-            RunInSta(() =>
+            StaTestHelper.RunInSta(() =>
             {
                 LanguageManager.SetLanguage(LanguageManager.Japanese, false);
                 var config = new WinAuthConfig();
@@ -409,7 +317,7 @@ namespace AuthenticatorTests
         [Fact]
         public void AddMenu_And_UpdateCheckForm_LocalizedInJapanese()
         {
-            RunInSta(() =>
+            StaTestHelper.RunInSta(() =>
             {
                 LanguageManager.SetLanguage(LanguageManager.Japanese, false);
                 var config = new WinAuthConfig();
@@ -461,56 +369,6 @@ namespace AuthenticatorTests
 
                 mainForm.Close();
             });
-        }
-
-        [Fact]
-        public void WinAuthUpdater_ParsesGitHubReleasesJson_AndIgnoresDraftAndSupportsLegacyXml()
-        {
-            Assert.False(string.IsNullOrWhiteSpace(WinAuthMain.WINAUTH_UPDATE_URL));
-            Assert.Contains("CTD-Networks-CO-LTD/winauth/releases", WinAuthMain.WINAUTH_UPDATE_URL);
-
-            var updater = new WinAuthUpdater(null);
-
-            string githubJson = @"[
-              {
-                ""tag_name"": ""4.2.0"",
-                ""draft"": true,
-                ""prerelease"": false,
-                ""html_url"": ""https://github.com/CTD-Networks-CO-LTD/winauth/releases/tag/4.2.0"",
-                ""published_at"": ""2026-11-15T00:00:00Z""
-              },
-              {
-                ""tag_name"": ""4.1.1"",
-                ""draft"": false,
-                ""prerelease"": true,
-                ""html_url"": ""https://github.com/CTD-Networks-CO-LTD/winauth/releases/tag/4.1.1"",
-                ""published_at"": ""2026-11-14T00:13:11Z"",
-                ""body"": ""Release 4.1.1""
-              },
-              {
-                ""tag_name"": ""4.1.0"",
-                ""draft"": false,
-                ""prerelease"": false,
-                ""html_url"": ""https://github.com/CTD-Networks-CO-LTD/winauth/releases/tag/4.1.0"",
-                ""published_at"": ""2026-11-13T04:06:17Z""
-              }
-            ]";
-
-            var info = updater.ParseGetLatestVersion(githubJson);
-            Assert.NotNull(info);
-            Assert.Equal(new Version(4, 1, 1), info.Version);
-            Assert.Equal("https://github.com/CTD-Networks-CO-LTD/winauth/releases/tag/4.1.1", info.Url);
-            Assert.Equal("Release 4.1.1", info.Changes);
-
-            // Legacy XML compatibility
-            string legacyXml = @"<?xml version=""1.0"" encoding=""utf-8""?>
-<winauth>
-  <version>4.1.2</version>
-  <url>https://github.com/CTD-Networks-CO-LTD/winauth/releases/tag/4.1.2</url>
-</winauth>";
-            var xmlInfo = updater.ParseGetLatestVersion(legacyXml);
-            Assert.NotNull(xmlInfo);
-            Assert.Equal(new Version(4, 1, 2), xmlInfo.Version);
         }
     }
 }

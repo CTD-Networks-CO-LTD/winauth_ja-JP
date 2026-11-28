@@ -17,7 +17,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MetroFramework", "Third Par
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MetroFramework.Fonts", "Third Party\MetroFramework\MetroFramework.Fonts\MetroFramework.Fonts.csproj", "{B1E94C0B-4CB2-4879-A7EF-4AD38DC0A1A2}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Authenticator.Tests", "Authenticator.Tests\Authenticator.Tests.csproj", "{01FCA726-55D0-44DA-BCB3-7873C7E43AFE}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinAuth.Tests", ".tests\WinAuth.Tests.csproj", "{01FCA726-55D0-44DA-BCB3-7873C7E43AFE}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
