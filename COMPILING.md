@@ -31,7 +31,7 @@
 
 * `WinAuth/WinAuth.csproj` — メインの Windows Forms アプリケーション（`net10.0-windows`）
 * `Authenticator/Authenticator.csproj` — 認証器および暗号化（WINAUTH4 / WINAUTH3）コアライブラリ（`net10.0-windows`）
-* `Authenticator.Tests/Authenticator.Tests.csproj` — xUnit 単体テストプロジェクト（`net10.0-windows`）
+* `.tests/WinAuth.Tests.csproj` — xUnit 単体・結合テストプロジェクト（`net10.0-windows` / `WinAuth.Tests`）
 * `Third Party/` — 同梱サードパーティライブラリ（`InputSimulator`, `MetroFramework`, `MetroFramework.Fonts`）
 * `WinAuth.YubiKey/` — YubiKey 連携用のネイティブ C プロジェクト（`WinAuth.YubiKey.x86.vcxproj` / `WinAuth.YubiKey.x64.vcxproj`）
 

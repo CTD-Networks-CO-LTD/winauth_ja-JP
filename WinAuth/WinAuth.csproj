@@ -19,7 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Authenticator.Tests" />
+    <InternalsVisibleTo Include="WinAuth.Tests" />
   </ItemGroup>
 
   <ItemGroup>

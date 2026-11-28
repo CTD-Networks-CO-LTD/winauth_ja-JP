@@ -1,14 +1,13 @@
-using System;
 using System.Text;
-using Xunit;
 using WinAuth;
+using Xunit;
 
-namespace AuthenticatorTests
+namespace WinAuth.Tests.Core
 {
-    public class RfcTests
+    public class OtpAlgorithmTests
     {
         [Fact]
-        public void TestBase32EncodeDecode()
+        public void Base32_EncodeAndDecode_RoundTripsSuccessfully()
         {
             var base32 = Base32.getInstance();
             byte[] raw = Encoding.ASCII.GetBytes("Hello, World!");
@@ -18,13 +17,13 @@ namespace AuthenticatorTests
         }
 
         [Fact]
-        public void TestGoogleAuthenticatorCodeCalculation()
+        public void GoogleAuthenticator_FixedInterval_Calculates6DigitCode()
         {
             var auth = new GoogleAuthenticator();
             // Test secret "12345678901234567890" in Base32: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
             auth.Enroll("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
             // Set fixed ServerTimeDiff for interval 1 (30 seconds)
-            auth.ServerTimeDiff = (1 * 30000L) - GoogleAuthenticator.CurrentTime;
+            auth.ServerTimeDiff = (1 * 30000L) - global::WinAuth.Authenticator.CurrentTime;
             Assert.Equal(1L, auth.CodeInterval);
             string code = auth.CurrentCode;
             Assert.NotNull(code);
@@ -32,7 +31,7 @@ namespace AuthenticatorTests
         }
 
         [Fact]
-        public void TestHOTPAuthenticator()
+        public void HotpAuthenticator_SequentialCounter_MatchesRfc4226Vectors()
         {
             var hotp = new HOTPAuthenticator();
             hotp.SecretKey = Encoding.ASCII.GetBytes("12345678901234567890");
@@ -52,7 +51,7 @@ namespace AuthenticatorTests
         }
 
         [Fact]
-        public void TestGoogleAuthenticatorOtpauthUrl()
+        public void GoogleAuthenticator_Enroll_SetsDefaultDigitsAndPeriod()
         {
             var auth = new GoogleAuthenticator();
             auth.Enroll("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
