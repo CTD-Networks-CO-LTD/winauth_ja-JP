@@ -45,7 +45,7 @@
   * 実行ファイルと同じフォルダに設定ファイルを配置することで、レジストリや他フォルダを変更しないポータブルモードで動作
     * 例：`start "" "%~dp0WinAuth\WinAuth.exe" "%~dp0WinAuth\winauth.xml"`
     * `winauth.xml`は、デフォルトでは Windows のローミングプロファイル配下（%AppData%\WinAuth\winauth.xml、例: C:\Users\<ユーザー名>\AppData\Roaming\WinAuth\winauth.xml）に保存されます。
-* **カスタムURLスキーム起動に対応（`winauth-ja-jp://`）**
+* **[v4.1.5] カスタムURLスキーム起動に対応（`winauth-ja-jp://`）**
   * 歯車メニューの「URLスキーム (winauth-ja-jp://) を登録」または `WinAuth.exe --register-url`（解除は `--unregister-url`）により、管理者権限不要（`HKCU`）でブラウザや社内ポータルからのリンク起動が可能
   * 環境変数 `WINAUTH_ALLOWED_ROOTS`（セミコロン区切り）または `WinAuth.exe` 同階層の `winauth-url.json`（`AllowedRoots` / `DefaultRoot`、環境変数展開対応）で許可したベースフォルダ配下の `winauth.xml` のみを安全に読み込み（例: `winauth-ja-jp://open/project-a`）
   * 設定ファイル単位で多重起動を制御するため、異なるプロジェクトの `winauth.xml` は複数ウィンドウで同時表示でき、同一ファイルを再度開いた場合は既存のウィンドウを前面表示
