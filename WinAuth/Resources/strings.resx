@@ -596,4 +596,25 @@ Now is a good time to make a backup. Click the Options icon and choose Export.</
   <data name="DefaultActionHotkey" xml:space="preserve">
     <value>Simulate Hotkey</value>
   </data>
+  <data name="MenuRegisterUrlScheme" xml:space="preserve">
+    <value>Register URL Scheme (winauth-ja-jp://)</value>
+  </data>
+  <data name="UrlSchemeRegistered" xml:space="preserve">
+    <value>Registered URL scheme (winauth-ja-jp://) for the current user.</value>
+  </data>
+  <data name="UrlSchemeUnregistered" xml:space="preserve">
+    <value>Unregistered URL scheme (winauth-ja-jp://).</value>
+  </data>
+  <data name="UrlSchemeErrorInvalidUri" xml:space="preserve">
+    <value>Invalid URL scheme format. Please use winauth-ja-jp://open/...</value>
+  </data>
+  <data name="UrlSchemeErrorNoAllowedRoots" xml:space="preserve">
+    <value>No allowed base paths (AllowedRoots) are configured. Check WINAUTH_ALLOWED_ROOTS or winauth-url.json.</value>
+  </data>
+  <data name="UrlSchemeErrorOutsideAllowedRoots" xml:space="preserve">
+    <value>For security reasons, configuration files outside allowed folders cannot be opened.</value>
+  </data>
+  <data name="UrlSchemeErrorFileNotFound" xml:space="preserve">
+    <value>The specified configuration file was not found or the shared folder is inaccessible.</value>
+  </data>
 </root>

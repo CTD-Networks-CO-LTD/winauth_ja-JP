@@ -217,6 +217,7 @@ namespace WinAuth
 		public const int WM_USER = 0x0400;
 		public const int WM_NCLBUTTONDOWN = 0x00A1;
 		public const int HTCAPTION = 0x0002;
+		public const uint SMTO_ABORTIFHUNG = 0x0002;
 
 		/// <summary>
 		/// USB Detection
@@ -390,6 +391,15 @@ namespace WinAuth
 		[DllImport("user32.Dll")]
 		[return: MarshalAs(UnmanagedType.Bool)]
 		internal static extern bool EnumChildWindows(IntPtr parentHandle, EnumWindowProc callback, IntPtr lParam);
+		[DllImport("user32.dll")]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		internal static extern bool EnumWindows(EnumWindowProc lpEnumFunc, IntPtr lParam);
+		[DllImport("user32.dll", SetLastError = true)]
+		internal static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+		[DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+		internal static extern uint RegisterWindowMessage(string lpString);
+		[DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+		internal static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
 		[DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Auto)]
 		internal static extern IntPtr GetParent(IntPtr hWnd);
 

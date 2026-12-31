@@ -18,10 +18,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
@@ -30,7 +32,7 @@ namespace WinAuth
 {
 	/// <summary>
 	/// Class instance that creates a global mutex so we can ensure only one copy of application
-	/// runs at a time.
+	/// runs at a time per configuration file scope.
 	/// 
 	/// http://stackoverflow.com/questions/229565/what-is-a-good-pattern-for-using-a-global-mutex-in-c/229567
 	/// 
@@ -38,18 +40,38 @@ namespace WinAuth
 	public class SingleGlobalInstance : IDisposable
 	{
 		public bool HasHandle { get; set; }
+		public string ScopeHash { get; private set; }
 
 		private Mutex _mutex;
 
-		private void InitMutex()
+		public static string ComputeConfigScopeHash(string configFilePath)
+		{
+			if (string.IsNullOrWhiteSpace(configFilePath))
+			{
+				return "DEFAULT";
+			}
+			string normalized = Path.GetFullPath(configFilePath).Trim().ToLowerInvariant();
+			byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+			return Convert.ToHexString(hash, 0, 8);
+		}
+
+		public static string BuildActivateMessageName(string scopeHash)
+		{
+			return "WinAuth.Activate." + (string.IsNullOrWhiteSpace(scopeHash) ? "DEFAULT" : scopeHash);
+		}
+
+		private void InitMutex(string scopeHash)
 		{
 			HasHandle = false;
+			ScopeHash = string.IsNullOrWhiteSpace(scopeHash) ? null : scopeHash;
 
 			string appGuid = ((GuidAttribute)Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(GuidAttribute), false).GetValue(0)).Value.ToString();
 			var currentUser = WindowsIdentity.GetCurrent().User;
 			string userGuid = currentUser != null ? currentUser.Value : "Current";
 			// Use Local\ scope instead of Global\ and grant ACL only to current user (VULN-13)
-			string mutexId = string.Format("Local\\{{{0}}}-{{{1}}}", userGuid, appGuid);
+			string mutexId = string.IsNullOrEmpty(ScopeHash)
+				? string.Format("Local\\{{{0}}}-{{{1}}}", userGuid, appGuid)
+				: string.Format("Local\\{{{0}}}-{{{1}}}-{2}", userGuid, appGuid, ScopeHash);
 			_mutex = new Mutex(false, mutexId);
 
 			if (currentUser != null)
@@ -61,9 +83,9 @@ namespace WinAuth
 			}
 		}
 
-		public SingleGlobalInstance(int timeOut = Timeout.Infinite)
+		public SingleGlobalInstance(int timeOut = Timeout.Infinite, string scopeHash = null)
 		{
-			InitMutex();
+			InitMutex(scopeHash);
 			try
 			{
 				HasHandle = _mutex.WaitOne(timeOut, false);

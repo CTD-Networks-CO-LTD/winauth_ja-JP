@@ -331,5 +331,12 @@
   "_ShowTrionSecretForm_btnClose_": "Close",
   "_DiagnosticForm_": "Diagnostic Information",
   "_DiagnosticForm_label_": "The following diagnostic information can be used to track down bugs and issues in WinAuth.\n\nWhilst this information does include information about your authenticator, it is only used by the WinAuth developers solely for the purposes of investigating bugs and issues. It does not include any personal or identifying information and has been encrypted using PGP so that it cannot be read by anyone else.\n\nIf you are happy to provide this information, please copy the text below and go to https://github.com/winauth/winauth/issues and register a new Issue.",
-  "_DiagnosticForm_closeButton_": "Close"
+  "_DiagnosticForm_closeButton_": "Close",
+  "MenuRegisterUrlScheme": "Register URL Scheme (winauth-ja-jp://)",
+  "UrlSchemeRegistered": "Registered URL scheme (winauth-ja-jp://) for the current user.",
+  "UrlSchemeUnregistered": "Unregistered URL scheme (winauth-ja-jp://).",
+  "UrlSchemeErrorInvalidUri": "Invalid URL scheme format. Please use winauth-ja-jp://open/...",
+  "UrlSchemeErrorNoAllowedRoots": "No allowed base paths (AllowedRoots) are configured. Check WINAUTH_ALLOWED_ROOTS or winauth-url.json.",
+  "UrlSchemeErrorOutsideAllowedRoots": "For security reasons, configuration files outside allowed folders cannot be opened.",
+  "UrlSchemeErrorFileNotFound": "The specified configuration file was not found or the shared folder is inaccessible."
 }

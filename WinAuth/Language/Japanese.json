@@ -331,5 +331,12 @@
   "_ShowTrionSecretForm_btnClose_": "閉じる",
   "_DiagnosticForm_": "診断情報",
   "_DiagnosticForm_label_": "以下の診断情報は WinAuth の不具合調査に使用できます。\n\n不具合調査用の暗号化データであり、個人を特定する情報は含まれません。問題報告の際は内容をコピーして GitHub Issues へご登録ください。",
-  "_DiagnosticForm_closeButton_": "閉じる"
+  "_DiagnosticForm_closeButton_": "閉じる",
+  "MenuRegisterUrlScheme": "URLスキーム (winauth-ja-jp://) を登録",
+  "UrlSchemeRegistered": "URLスキーム (winauth-ja-jp://) を現在のユーザーに登録しました。",
+  "UrlSchemeUnregistered": "URLスキーム (winauth-ja-jp://) の登録を解除しました。",
+  "UrlSchemeErrorInvalidUri": "無効な URL スキーム形式です。winauth-ja-jp://open/... を使用してください。",
+  "UrlSchemeErrorNoAllowedRoots": "許可されたベースパス（AllowedRoots）が設定されていません。環境変数 WINAUTH_ALLOWED_ROOTS または winauth-url.json を確認してください。",
+  "UrlSchemeErrorOutsideAllowedRoots": "セキュリティ保護のため、許可されたフォルダ外の設定ファイルは開けません。",
+  "UrlSchemeErrorFileNotFound": "指定された設定ファイルが見つからないか、共有フォルダへアクセスできません。"
 }

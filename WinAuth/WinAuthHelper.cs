@@ -184,40 +184,39 @@ namespace WinAuth
 		}
 
 		/// <summary>
+		/// Resolve the target configuration file path using explicit path, current directory, executable directory, or AppData.
+		/// </summary>
+		public static string ResolveTargetConfigPath(string explicitConfigFile = null)
+		{
+			if (!string.IsNullOrEmpty(explicitConfigFile))
+			{
+				return Path.GetFullPath(explicitConfigFile);
+			}
+			string cwdCandidate = Path.Combine(Environment.CurrentDirectory, DEFAULT_AUTHENTICATOR_FILE_NAME);
+			if (File.Exists(cwdCandidate))
+			{
+				return Path.GetFullPath(cwdCandidate);
+			}
+			string exeDir = Path.GetDirectoryName(Environment.ProcessPath ?? Application.ExecutablePath);
+			if (!string.IsNullOrEmpty(exeDir))
+			{
+				string exeCandidate = Path.Combine(exeDir, DEFAULT_AUTHENTICATOR_FILE_NAME);
+				if (File.Exists(exeCandidate))
+				{
+					return Path.GetFullPath(exeCandidate);
+				}
+			}
+			string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), WinAuthMain.APPLICATION_NAME);
+			return Path.GetFullPath(Path.Combine(appDataDir, DEFAULT_AUTHENTICATOR_FILE_NAME));
+		}
+
+		/// <summary>
 		/// Determine saved language at startup (config &lt;language&gt; takes precedence; falls back to registry only when not in portable mode).
 		/// </summary>
 		public static string ReadStartupSavedLanguage(string explicitConfigFile = null)
 		{
-			string configFile = explicitConfigFile;
-			if (string.IsNullOrEmpty(configFile))
-			{
-				string candidate = Path.Combine(Environment.CurrentDirectory, DEFAULT_AUTHENTICATOR_FILE_NAME);
-				if (File.Exists(candidate))
-				{
-					configFile = candidate;
-				}
-			}
-			if (string.IsNullOrEmpty(configFile))
-			{
-				string exeDir = Path.GetDirectoryName(Environment.ProcessPath ?? Application.ExecutablePath);
-				if (!string.IsNullOrEmpty(exeDir))
-				{
-					string candidate = Path.Combine(exeDir, DEFAULT_AUTHENTICATOR_FILE_NAME);
-					if (File.Exists(candidate))
-					{
-						configFile = candidate;
-					}
-				}
-			}
-			if (string.IsNullOrEmpty(configFile))
-			{
-				string configDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), WinAuthMain.APPLICATION_NAME);
-				string candidate = Path.Combine(configDir, DEFAULT_AUTHENTICATOR_FILE_NAME);
-				if (File.Exists(candidate))
-				{
-					configFile = candidate;
-				}
-			}
+			string candidatePath = ResolveTargetConfigPath(explicitConfigFile);
+			string configFile = File.Exists(candidatePath) ? candidatePath : null;
 
 			bool isPortable = false;
 			if (!string.IsNullOrEmpty(configFile) && File.Exists(configFile))
