@@ -57,6 +57,8 @@ namespace WinAuth
 #endif
 		
 		private bool _skipStartupConfigLoad;
+		private uint _activateWindowMessage;
+		private bool _launchedViaUrlScheme;
 
 		public WinAuthForm()
     {
@@ -65,6 +67,14 @@ namespace WinAuth
 			this.versionLabel.Text = WinAuthHelper.GetVersionDisplayString();
 			UpdateVersionLabelLayout();
     }
+
+		public WinAuthForm(string preResolvedStartupConfig, uint activateWindowMessage, bool launchedViaUrlScheme)
+			: this()
+		{
+			_startupConfigFile = preResolvedStartupConfig;
+			_activateWindowMessage = activateWindowMessage;
+			_launchedViaUrlScheme = launchedViaUrlScheme;
+		}
 
 		internal WinAuthForm(WinAuthConfig testConfig)
 			: this()
@@ -87,6 +97,12 @@ namespace WinAuth
 		public override void ApplyLanguage()
 		{
 			base.ApplyLanguage();
+			string displayTitle = UrlSchemeManager.BuildWindowTitle(this.Config != null ? this.Config.Filename : _startupConfigFile);
+			this.Text = displayTitle;
+			if (this.notifyIcon != null)
+			{
+				this.notifyIcon.Text = UrlSchemeManager.FormatTrayTooltip(displayTitle);
+			}
 			if (this.yubiPanel != null && this.yubiPanel.Visible)
 			{
 				this.yubiLabel.Text = strings.YubikeyInsert;
@@ -215,64 +231,67 @@ namespace WinAuth
       // get any command arguments
 			string password = null;
 			string proxy = null;
-      string[] args = Environment.GetCommandLineArgs();
-      for (int i = 1; i < args.Length; i++)
-      {
-        string arg = args[i];
-        if (arg[0] == '-')
-        {
-          switch (arg)
-          {
-            case "-min":
-            case "--minimize":
-              // set initial state as minimized
-							_initiallyMinimised = true;
-              break;
-            case "-p":
-            case "--password":
-              // set explicit password to use (boundary checked - VULN-17)
-              if (i + 1 < args.Length)
-              {
-                i++;
-                password = args[i];
-              }
-              break;
-						case "--proxy":
-							// set proxy [user[:pass]@]ip[:host] (boundary checked - VULN-17)
-							if (i + 1 < args.Length)
-							{
-								i++;
-								proxy = args[i];
-							}
-							break;
-						case "-l":
-						case "--log":
-							if (i + 1 < args.Length)
-							{
-								i++;
-								FieldInfo fi = typeof(LogLevel).GetField(args[i], BindingFlags.Static | BindingFlags.IgnoreCase | BindingFlags.Public);
-								if (fi == null)
+			if (!_launchedViaUrlScheme)
+			{
+				string[] args = Environment.GetCommandLineArgs();
+				for (int i = 1; i < args.Length; i++)
+				{
+					string arg = args[i];
+					if (arg[0] == '-')
+					{
+						switch (arg)
+						{
+							case "-min":
+							case "--minimize":
+								// set initial state as minimized
+								_initiallyMinimised = true;
+								break;
+							case "-p":
+							case "--password":
+								// set explicit password to use (boundary checked - VULN-17)
+								if (i + 1 < args.Length)
 								{
-									WinAuthForm.ErrorDialog(this, "Invalid parameter: log value: " + args[i] + " (must be error,info,debug,trace)");
-									System.Diagnostics.Process.GetCurrentProcess().Kill();
+									i++;
+									password = args[i];
 								}
-								var loglevel = fi.GetValue(null) as LogLevel;
-								var target = NLog.LogManager.Configuration.AllTargets.Where(t => t.Name == null).FirstOrDefault();
-								if (target != null)
+								break;
+							case "--proxy":
+								// set proxy [user[:pass]@]ip[:host] (boundary checked - VULN-17)
+								if (i + 1 < args.Length)
 								{
-									LogManager.Configuration.LoggingRules.Add(new NLog.Config.LoggingRule("*", loglevel, target));
+									i++;
+									proxy = args[i];
 								}
-							}
-							break;
-						default:
-              break;
-          }
-        }
-        else
-        {
-					_startupConfigFile = arg;
-        }
-      }
+								break;
+							case "-l":
+							case "--log":
+								if (i + 1 < args.Length)
+								{
+									i++;
+									FieldInfo fi = typeof(LogLevel).GetField(args[i], BindingFlags.Static | BindingFlags.IgnoreCase | BindingFlags.Public);
+									if (fi == null)
+									{
+										WinAuthForm.ErrorDialog(this, "Invalid parameter: log value: " + args[i] + " (must be error,info,debug,trace)");
+										System.Diagnostics.Process.GetCurrentProcess().Kill();
+									}
+									var loglevel = fi.GetValue(null) as LogLevel;
+									var target = NLog.LogManager.Configuration.AllTargets.Where(t => t.Name == null).FirstOrDefault();
+									if (target != null)
+									{
+										LogManager.Configuration.LoggingRules.Add(new NLog.Config.LoggingRule("*", loglevel, target));
+									}
+								}
+								break;
+							default:
+								break;
+						}
+					}
+					else
+					{
+						_startupConfigFile = arg;
+					}
+				}
+			}
 
 			// set the default web proxy
 			if (string.IsNullOrEmpty(proxy) == false)
@@ -789,8 +808,10 @@ namespace WinAuth
 			this.addAuthenticatorButton.Visible = !this.Config.IsReadOnly;
 
 			// set title
+			string displayTitle = UrlSchemeManager.BuildWindowTitle(this.Config != null ? this.Config.Filename : _startupConfigFile);
+			this.Text = displayTitle;
 			notifyIcon.Visible = this.Config.UseTrayIcon;
-			notifyIcon.Text = this.Text = WinAuthMain.APPLICATION_TITLE;
+			notifyIcon.Text = UrlSchemeManager.FormatTrayTooltip(displayTitle);
 
 			// hook hotkeys
 			HookHotkeys();
@@ -852,7 +873,7 @@ namespace WinAuth
 			if (this.Config.UseTrayIcon == true)
 			{
 				notifyIcon.Visible = true;
-				notifyIcon.Text = this.Text;
+				notifyIcon.Text = UrlSchemeManager.FormatTrayTooltip(this.Text);
 
 				// if initially minimized, we need to hide
 				if (WindowState == FormWindowState.Minimized)
@@ -1303,13 +1324,14 @@ namespace WinAuth
 					}
 				}
 			}
-			else if (m.Msg == WinAPI.WM_USER + 1)
+			else if (m.Msg == WinAPI.WM_USER + 1 || (_activateWindowMessage != 0 && (uint)m.Msg == _activateWindowMessage))
 			{
 				// show the main form
-				BringToFront();
 				Show();
 				WindowState = FormWindowState.Normal;
+				BringToFront();
 				Activate();
+				WinAPI.SetForegroundWindow(this.Handle);
 			}
 		}
 
@@ -1664,7 +1686,7 @@ namespace WinAuth
 			if (this.Config != null && this.Config.UseTrayIcon == true)
 			{
 				notifyIcon.Visible = true;
-				notifyIcon.Text = this.Text;
+				notifyIcon.Text = UrlSchemeManager.FormatTrayTooltip(this.Text);
 
 				// if initially minizied, we need to hide
 				if (WindowState == FormWindowState.Minimized)
@@ -2302,6 +2324,12 @@ namespace WinAuth
 			menuitem.Click += autoSizeOptionsMenuItem_Click;
 			menu.Items.Add(menuitem);
 
+			menuitem = new ToolStripMenuItem(strings.MenuRegisterUrlScheme);
+			menuitem.Name = "registerUrlSchemeOptionsMenuItem";
+			menuitem.Checked = UrlSchemeManager.IsRegistered();
+			menuitem.Click += registerUrlSchemeOptionsMenuItem_Click;
+			menu.Items.Add(menuitem);
+
 			menu.Items.Add(new ToolStripSeparator());
 
 			menuitem = new ToolStripMenuItem(strings.MenuExport);
@@ -2508,6 +2536,12 @@ namespace WinAuth
 			if (menuitem != null)
 			{
 				menuitem.Checked = this.Config.AutoSize;
+			}
+
+			menuitem = menu.Items.Cast<ToolStripItem>().Where(t => t.Name == "registerUrlSchemeOptionsMenuItem").FirstOrDefault() as ToolStripMenuItem;
+			if (menuitem != null)
+			{
+				menuitem.Checked = UrlSchemeManager.IsRegistered();
 			}
 
 			menuitem = menu.Items.Cast<ToolStripItem>().Where(t => t.Name == "languageOptionsMenuItem").FirstOrDefault() as ToolStripMenuItem;
@@ -2766,6 +2800,27 @@ namespace WinAuth
 		private void autoSizeOptionsMenuItem_Click(object sender, EventArgs e)
 		{
 			this.Config.AutoSize = !this.Config.AutoSize;
+		}
+
+		private void registerUrlSchemeOptionsMenuItem_Click(object sender, EventArgs e)
+		{
+			try
+			{
+				if (UrlSchemeManager.IsRegistered())
+				{
+					UrlSchemeManager.Unregister();
+					MessageBox.Show(this, strings.UrlSchemeUnregistered, WinAuthMain.APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Information);
+				}
+				else
+				{
+					UrlSchemeManager.Register();
+					MessageBox.Show(this, strings.UrlSchemeRegistered, WinAuthMain.APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Information);
+				}
+			}
+			catch (Exception ex)
+			{
+				ErrorDialog(this, strings.UnknownError + ": " + ex.Message, ex, MessageBoxButtons.OK);
+			}
 		}
 
 		/// <summary>

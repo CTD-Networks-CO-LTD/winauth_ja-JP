@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 using System.IO;
 using System.Net;
@@ -213,54 +214,182 @@ namespace WinAuth
 				LogManager.Configuration = config;
 				Logger = LogManager.GetLogger(APPLICATION_NAME);
 
-				using (var instance = new SingleGlobalInstance(2000))
+				string[] cmdArgs = Environment.GetCommandLineArgs();
+				bool quiet = cmdArgs.Skip(1).Any(a => string.Equals(a, "--quiet", StringComparison.OrdinalIgnoreCase));
+				if (cmdArgs.Skip(1).Any(a => string.Equals(a, "--register-url", StringComparison.OrdinalIgnoreCase)))
 				{
-					if (!System.Diagnostics.Debugger.IsAttached)
+					InitializeStartupLanguage(null);
+					UrlSchemeManager.Register();
+					if (!quiet)
 					{
-						AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
-						Application.ThreadException += OnThreadException;
-						Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-
-						try
-						{
-							main();
-						}
-						catch (Exception ex)
-						{
-							LogException(ex);
-							throw;
-						}
+						MessageBox.Show(strings.UrlSchemeRegistered, APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Information);
 					}
-					else
-					{
-						main();
-					}
+					return;
 				}
-			}
-			catch (TimeoutException)
-			{
-				// find the window or notify window
-				foreach (var process in Process.GetProcesses())
+				if (cmdArgs.Skip(1).Any(a => string.Equals(a, "--unregister-url", StringComparison.OrdinalIgnoreCase)))
 				{
-					if (process.ProcessName == APPLICATION_NAME)
+					InitializeStartupLanguage(null);
+					UrlSchemeManager.Unregister();
+					if (!quiet)
 					{
-						process.Refresh();
+						MessageBox.Show(strings.UrlSchemeUnregistered, APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Information);
+					}
+					return;
+				}
 
-						var hwnd = process.MainWindowHandle;
-						if (hwnd == (IntPtr)0)
-						{
-							hwnd = WinAPI.FindWindow(null, APPLICATION_TITLE);
-						}
-
-						// send it the open message
-						WinAPI.SendMessage(hwnd, WinAPI.WM_USER + 1, 0, (IntPtr)0);
+				string resolvedStartupConfig = null;
+				bool launchedViaUrlScheme = false;
+				string urlArg = cmdArgs.Skip(1).FirstOrDefault(UrlSchemeManager.IsUrlSchemeCandidate);
+				if (urlArg != null)
+				{
+					launchedViaUrlScheme = true;
+					InitializeStartupLanguage(null);
+					UrlSchemeConfig urlCfg = UrlSchemeManager.LoadUrlConfig();
+					string resolvedPath;
+					bool isDefaultOpen;
+					UrlResolveError resolveErr;
+					if (!UrlSchemeManager.TryResolveConfigPath(urlArg, urlCfg, out resolvedPath, out isDefaultOpen, out resolveErr))
+					{
+						ShowUrlResolveErrorDialog(resolveErr);
 						return;
 					}
+					resolvedStartupConfig = isDefaultOpen ? null : resolvedPath;
+				}
+				else
+				{
+					for (int i = 1; i < cmdArgs.Length; i++)
+					{
+						string arg = cmdArgs[i];
+						if (arg == "-p" || arg == "--password" || arg == "--proxy" || arg == "-l" || arg == "--log")
+						{
+							if (i + 1 < cmdArgs.Length)
+							{
+								i++;
+							}
+						}
+						else if (!arg.StartsWith("-", StringComparison.Ordinal))
+						{
+							resolvedStartupConfig = arg;
+						}
+					}
 				}
 
-				// fallback
-				MessageBox.Show(string.Format(strings.AlreadyRunning, APPLICATION_NAME), APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+				UrlSchemeManager.RepairRegistrationIfStale();
+				string targetConfigPath = WinAuthHelper.ResolveTargetConfigPath(resolvedStartupConfig);
+				string scopeHash = SingleGlobalInstance.ComputeConfigScopeHash(targetConfigPath);
+				uint activateMsg = WinAPI.RegisterWindowMessage(SingleGlobalInstance.BuildActivateMessageName(scopeHash));
+
+				try
+				{
+					using (var instance = new SingleGlobalInstance(2000, scopeHash))
+					{
+						if (!System.Diagnostics.Debugger.IsAttached)
+						{
+							AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+							Application.ThreadException += OnThreadException;
+							Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+
+							try
+							{
+								main(resolvedStartupConfig, activateMsg, launchedViaUrlScheme);
+							}
+							catch (Exception ex)
+							{
+								LogException(ex);
+								throw;
+							}
+						}
+						else
+						{
+							main(resolvedStartupConfig, activateMsg, launchedViaUrlScheme);
+						}
+					}
+				}
+				catch (TimeoutException)
+				{
+					if (TryActivateExistingInstance(activateMsg))
+					{
+						return;
+					}
+
+					InitializeStartupLanguage(resolvedStartupConfig);
+					MessageBox.Show(string.Format(strings.AlreadyRunning, APPLICATION_NAME), APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+				}
 			}
+			catch (Exception ex)
+			{
+				LogException(ex);
+			}
+		}
+
+		private static void InitializeStartupLanguage(string startupConfigArg)
+		{
+			if (System.Threading.Thread.CurrentThread.CurrentCulture == null || System.Threading.Thread.CurrentThread.CurrentUICulture == null)
+			{
+				CultureInfo ci = new CultureInfo("en");
+				System.Threading.Thread.CurrentThread.CurrentCulture = ci;
+				System.Threading.Thread.CurrentThread.CurrentUICulture = ci;
+			}
+			strings.Culture = System.Threading.Thread.CurrentThread.CurrentUICulture;
+			string savedLanguage = WinAuthHelper.ReadStartupSavedLanguage(startupConfigArg);
+			LanguageManager.Initialize(savedLanguage, CultureInfo.CurrentUICulture);
+		}
+
+		private static void ShowUrlResolveErrorDialog(UrlResolveError error)
+		{
+			string message;
+			switch (error)
+			{
+				case UrlResolveError.AllowedRootsNotConfigured:
+					message = strings.UrlSchemeErrorNoAllowedRoots;
+					break;
+				case UrlResolveError.PathOutsideAllowedRoots:
+				case UrlResolveError.InvalidFileExtension:
+				case UrlResolveError.InvalidPathCharacters:
+				case UrlResolveError.DisallowedParameter:
+					message = strings.UrlSchemeErrorOutsideAllowedRoots;
+					break;
+				case UrlResolveError.ConfigFileNotFound:
+					message = strings.UrlSchemeErrorFileNotFound;
+					break;
+				default:
+					message = strings.UrlSchemeErrorInvalidUri;
+					break;
+			}
+			MessageBox.Show(message, APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+		}
+
+		private static bool TryActivateExistingInstance(uint activateMessageId)
+		{
+			if (activateMessageId == 0)
+			{
+				return false;
+			}
+
+			int currentPid = Environment.ProcessId;
+			var targetPids = new HashSet<uint>(
+				Process.GetProcessesByName(APPLICATION_NAME)
+					.Where(p => p.Id != currentPid)
+					.Select(p => (uint)p.Id));
+			if (targetPids.Count == 0)
+			{
+				return false;
+			}
+
+			bool sent = false;
+			WinAPI.EnumWindows((hWnd, lParam) =>
+			{
+				uint pid;
+				WinAPI.GetWindowThreadProcessId(hWnd, out pid);
+				if (targetPids.Contains(pid))
+				{
+					IntPtr result;
+					WinAPI.SendMessageTimeout(hWnd, activateMessageId, IntPtr.Zero, IntPtr.Zero, WinAPI.SMTO_ABORTIFHUNG, 1000, out result);
+					sent = true;
+				}
+				return true;
+			}, IntPtr.Zero);
+			return sent;
 		}
 
 		static void OnThreadException(object sender, System.Threading.ThreadExceptionEventArgs e)
@@ -332,7 +461,7 @@ namespace WinAuth
 
 		private static WinAuthForm _form;
 
-		private static void main()
+		private static void main(string resolvedStartupConfig, uint activateWindowMessage, bool launchedViaUrlScheme)
 		{
 			// Enforce TLS 1.2 and TLS 1.3 (disable vulnerable SSL3/TLS 1.0/TLS 1.1 - VULN-07)
 			try
@@ -343,38 +472,13 @@ namespace WinAuth
 			{
 			}
 
-			// Issue #53: set a default culture
-			if (System.Threading.Thread.CurrentThread.CurrentCulture == null || System.Threading.Thread.CurrentThread.CurrentUICulture == null)
-			{
-				CultureInfo ci = new CultureInfo("en"); // or en-US, en-GB
-				System.Threading.Thread.CurrentThread.CurrentCulture = ci;
-				System.Threading.Thread.CurrentThread.CurrentUICulture = ci;
-			}
-
-			strings.Culture = System.Threading.Thread.CurrentThread.CurrentUICulture;
-
-			string startupConfigArg = null;
-			string[] cmdArgs = Environment.GetCommandLineArgs();
-			for (int i = 1; i < cmdArgs.Length; i++)
-			{
-				string arg = cmdArgs[i];
-				if (arg == "-p" || arg == "--password" || arg == "--proxy" || arg == "-l" || arg == "--log")
-				{
-					i++;
-				}
-				else if (!arg.StartsWith("-", StringComparison.Ordinal))
-				{
-					startupConfigArg = arg;
-				}
-			}
-			string savedLanguage = WinAuthHelper.ReadStartupSavedLanguage(startupConfigArg);
-			LanguageManager.Initialize(savedLanguage, CultureInfo.CurrentUICulture);
+			InitializeStartupLanguage(resolvedStartupConfig);
 
 			Application.SetDefaultFont(new Font(new FontFamily("Microsoft Sans Serif"), 8.25f));
 			Application.EnableVisualStyles();
 			Application.SetCompatibleTextRenderingDefault(false);
 
-			_form = new WinAuthForm();
+			_form = new WinAuthForm(resolvedStartupConfig, activateWindowMessage, launchedViaUrlScheme);
 			Application.Run(_form);
 		}
   }

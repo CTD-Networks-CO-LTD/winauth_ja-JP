@@ -1358,5 +1358,47 @@ namespace WinAuth.Resources {
                 return ResourceManager.GetString("YubikeyInsert", resourceCulture);
             }
         }
+
+        internal static string MenuRegisterUrlScheme {
+            get {
+                return ResourceManager.GetString("MenuRegisterUrlScheme", resourceCulture);
+            }
+        }
+
+        internal static string UrlSchemeRegistered {
+            get {
+                return ResourceManager.GetString("UrlSchemeRegistered", resourceCulture);
+            }
+        }
+
+        internal static string UrlSchemeUnregistered {
+            get {
+                return ResourceManager.GetString("UrlSchemeUnregistered", resourceCulture);
+            }
+        }
+
+        internal static string UrlSchemeErrorInvalidUri {
+            get {
+                return ResourceManager.GetString("UrlSchemeErrorInvalidUri", resourceCulture);
+            }
+        }
+
+        internal static string UrlSchemeErrorNoAllowedRoots {
+            get {
+                return ResourceManager.GetString("UrlSchemeErrorNoAllowedRoots", resourceCulture);
+            }
+        }
+
+        internal static string UrlSchemeErrorOutsideAllowedRoots {
+            get {
+                return ResourceManager.GetString("UrlSchemeErrorOutsideAllowedRoots", resourceCulture);
+            }
+        }
+
+        internal static string UrlSchemeErrorFileNotFound {
+            get {
+                return ResourceManager.GetString("UrlSchemeErrorFileNotFound", resourceCulture);
+            }
+        }
     }
 }
