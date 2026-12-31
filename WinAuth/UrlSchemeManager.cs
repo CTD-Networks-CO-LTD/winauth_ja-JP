@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -90,6 +91,7 @@ namespace WinAuth
 		public const string RegistryKeyPath = @"Software\Classes\winauth-ja-jp";
 		public const string ConfigFileName = "winauth-url.json";
 		public const string AllowedRootsEnvVar = "WINAUTH_ALLOWED_ROOTS";
+		public const string DefaultAllowedRootTemplate = @"%APPDATA%\" + WinAuthMain.APPLICATION_NAME;
 		private const int MaxConfigJsonBytes = 64 * 1024;
 		private const int MaxNotifyIconTextLength = 63;
 
@@ -136,7 +138,104 @@ namespace WinAuth
 			}
 		}
 
-		public static void Register(string currentExePath = null)
+		public static string GetUrlConfigFilePath(string currentExePath = null)
+		{
+			string dir = ResolveUrlConfigDirectory(currentExePath);
+			if (string.IsNullOrWhiteSpace(dir))
+			{
+				throw new InvalidOperationException("Application directory could not be determined.");
+			}
+			return Path.Combine(dir, ConfigFileName);
+		}
+
+		private static string ResolveUrlConfigDirectory(string currentExePath = null)
+		{
+			if (!string.IsNullOrWhiteSpace(currentExePath))
+			{
+				return Path.GetDirectoryName(Path.GetFullPath(currentExePath));
+			}
+
+			string processExe = GetCurrentExecutablePath();
+			if (!string.IsNullOrWhiteSpace(processExe)
+				&& string.Equals(Path.GetFileName(processExe), "WinAuth.exe", StringComparison.OrdinalIgnoreCase))
+			{
+				string exeDir = Path.GetDirectoryName(Path.GetFullPath(processExe));
+				if (!string.IsNullOrWhiteSpace(exeDir))
+				{
+					return exeDir;
+				}
+			}
+
+			return AppContext.BaseDirectory;
+		}
+
+		public static string BuildDefaultUrlConfigJson()
+		{
+			var defaultConfig = new UrlSchemeConfig
+			{
+				AllowedRoots = new List<string> { DefaultAllowedRootTemplate },
+				DefaultRoot = DefaultAllowedRootTemplate
+			};
+			var options = new JsonSerializerOptions
+			{
+				WriteIndented = true
+			};
+			return JsonSerializer.Serialize(defaultConfig, options) + Environment.NewLine;
+		}
+
+		public static bool EnsureDefaultUrlConfigFile(string currentExePath = null)
+		{
+			string jsonPath = GetUrlConfigFilePath(currentExePath);
+			if (Directory.Exists(jsonPath))
+			{
+				throw new IOException("A directory with the same name as winauth-url.json already exists.");
+			}
+			if (File.Exists(jsonPath))
+			{
+				return false;
+			}
+
+			string parentDir = Path.GetDirectoryName(jsonPath);
+			if (!string.IsNullOrWhiteSpace(parentDir) && !Directory.Exists(parentDir))
+			{
+				Directory.CreateDirectory(parentDir);
+			}
+
+			byte[] contentBytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+				.GetBytes(BuildDefaultUrlConfigJson());
+
+			try
+			{
+				using (var fs = new FileStream(jsonPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+				{
+					fs.Write(contentBytes, 0, contentBytes.Length);
+					fs.Flush(flushToDisk: true);
+				}
+				return true;
+			}
+			catch (IOException) when (File.Exists(jsonPath))
+			{
+				return false;
+			}
+		}
+
+		public static bool DeleteUrlConfigFile(string currentExePath = null)
+		{
+			string jsonPath = GetUrlConfigFilePath(currentExePath);
+			if (Directory.Exists(jsonPath))
+			{
+				throw new IOException("Cannot delete winauth-url.json because a directory exists at the target path.");
+			}
+			if (!File.Exists(jsonPath))
+			{
+				return false;
+			}
+
+			File.Delete(jsonPath);
+			return true;
+		}
+
+		public static void Register(string currentExePath = null, bool ensureUrlConfig = true)
 		{
 			string exePath = currentExePath ?? GetCurrentExecutablePath();
 			if (string.IsNullOrWhiteSpace(exePath))
@@ -148,12 +247,70 @@ namespace WinAuth
 			{
 				throw new ArgumentException("Executable path contains invalid quote characters.");
 			}
-			RegistryProvider.WriteProtocolRegistration(fullExePath);
+
+			bool createdNewConfig = false;
+			if (ensureUrlConfig)
+			{
+				createdNewConfig = EnsureDefaultUrlConfigFile(fullExePath);
+			}
+
+			try
+			{
+				RegistryProvider.WriteProtocolRegistration(fullExePath);
+			}
+			catch
+			{
+				if (createdNewConfig)
+				{
+					try
+					{
+						DeleteUrlConfigFile(fullExePath);
+					}
+					catch (Exception)
+					{
+					}
+				}
+				throw;
+			}
 		}
 
-		public static void Unregister()
+		public static void Unregister(string currentExePath = null, bool deleteUrlConfig = true)
 		{
-			RegistryProvider.DeleteProtocolRegistration();
+			Exception registryException = null;
+			try
+			{
+				RegistryProvider.DeleteProtocolRegistration();
+			}
+			catch (Exception ex)
+			{
+				registryException = ex;
+			}
+
+			Exception fileException = null;
+			if (deleteUrlConfig)
+			{
+				try
+				{
+					DeleteUrlConfigFile(currentExePath);
+				}
+				catch (Exception ex)
+				{
+					fileException = ex;
+				}
+			}
+
+			if (registryException != null && fileException != null)
+			{
+				throw new AggregateException(registryException, fileException);
+			}
+			if (registryException != null)
+			{
+				ExceptionDispatchInfo.Capture(registryException).Throw();
+			}
+			if (fileException != null)
+			{
+				ExceptionDispatchInfo.Capture(fileException).Throw();
+			}
 		}
 
 		public static bool RepairRegistrationIfStale(string currentExePath = null)
@@ -183,7 +340,7 @@ namespace WinAuth
 				string registeredExe = ExtractExecutableFromCommand(cmd);
 				if (!string.IsNullOrEmpty(registeredExe) && !File.Exists(registeredExe))
 				{
-					Register(exePath);
+					Register(exePath, ensureUrlConfig: false);
 					return true;
 				}
 			}
@@ -223,7 +380,7 @@ namespace WinAuth
 				}
 			}
 
-			string dir = string.IsNullOrEmpty(baseDirectory) ? AppContext.BaseDirectory : baseDirectory;
+			string dir = string.IsNullOrEmpty(baseDirectory) ? ResolveUrlConfigDirectory() : baseDirectory;
 			if (!string.IsNullOrEmpty(dir))
 			{
 				try

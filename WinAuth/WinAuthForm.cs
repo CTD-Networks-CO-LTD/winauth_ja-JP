@@ -2804,21 +2804,34 @@ namespace WinAuth
 
 		private void registerUrlSchemeOptionsMenuItem_Click(object sender, EventArgs e)
 		{
+			ToolStripMenuItem menuitem = sender as ToolStripMenuItem;
 			try
 			{
 				if (UrlSchemeManager.IsRegistered())
 				{
 					UrlSchemeManager.Unregister();
+					if (menuitem != null)
+					{
+						menuitem.Checked = false;
+					}
 					MessageBox.Show(this, strings.UrlSchemeUnregistered, WinAuthMain.APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Information);
 				}
 				else
 				{
 					UrlSchemeManager.Register();
+					if (menuitem != null)
+					{
+						menuitem.Checked = true;
+					}
 					MessageBox.Show(this, strings.UrlSchemeRegistered, WinAuthMain.APPLICATION_TITLE, MessageBoxButtons.OK, MessageBoxIcon.Information);
 				}
 			}
 			catch (Exception ex)
 			{
+				if (menuitem != null)
+				{
+					menuitem.Checked = UrlSchemeManager.IsRegistered();
+				}
 				ErrorDialog(this, strings.UnknownError + ": " + ex.Message, ex, MessageBoxButtons.OK);
 			}
 		}

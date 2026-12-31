@@ -209,6 +209,133 @@ namespace WinAuth.Tests.Core
             Assert.Equal(WinAuthMain.APPLICATION_TITLE, UrlSchemeManager.FormatTrayTooltip(string.Empty));
         }
 
+        private sealed class ThrowingWriteRegistryProvider : IUrlSchemeRegistryProvider
+        {
+            public bool KeyExists() => false;
+            public string? ReadCommandValue() => null;
+            public void WriteProtocolRegistration(string exePath) => throw new UnauthorizedAccessException("Simulated registry write failure.");
+            public void DeleteProtocolRegistration() { }
+        }
+
+        private sealed class ThrowingDeleteRegistryProvider : IUrlSchemeRegistryProvider
+        {
+            public bool KeyExists() => true;
+            public string? ReadCommandValue() => null;
+            public void WriteProtocolRegistration(string exePath) { }
+            public void DeleteProtocolRegistration() => throw new UnauthorizedAccessException("Simulated registry delete failure.");
+        }
+
+        [Fact]
+        public void RegisterAndUnregister_CreatesPreservesAndDeletesUrlConfigJsonAlongsideRegistry()
+        {
+            using var temp = new TempDirectoryScope("UrlSchemeJsonLifecycle_");
+            string currentExe = Path.Combine(temp.DirectoryPath, "WinAuth.exe");
+            File.WriteAllText(currentExe, "dummy");
+            string expectedJsonPath = Path.Combine(temp.DirectoryPath, UrlSchemeManager.ConfigFileName);
+
+            var mockReg = new InMemoryRegistryProvider();
+            var originalProvider = UrlSchemeManager.RegistryProvider;
+            UrlSchemeManager.RegistryProvider = mockReg;
+            try
+            {
+                // 1. Register creates registry entry and UTF-8 (no BOM) winauth-url.json using %APPDATA%
+                UrlSchemeManager.Register(currentExe);
+                Assert.True(mockReg.Exists);
+                Assert.True(UrlSchemeManager.IsRegistered(currentExe));
+                Assert.True(File.Exists(expectedJsonPath));
+
+                byte[] rawBytes = File.ReadAllBytes(expectedJsonPath);
+                Assert.False(rawBytes.Length >= 3 && rawBytes[0] == 0xEF && rawBytes[1] == 0xBB && rawBytes[2] == 0xBF);
+
+                string generatedJson = File.ReadAllText(expectedJsonPath);
+                Assert.Contains("%APPDATA%\\\\WinAuth", generatedJson);
+                Assert.DoesNotContain(Environment.UserName, generatedJson, StringComparison.OrdinalIgnoreCase);
+
+                UrlSchemeConfig loaded = UrlSchemeManager.LoadUrlConfig(temp.DirectoryPath);
+                string expectedExpanded = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), WinAuthMain.APPLICATION_NAME);
+                Assert.Contains(expectedExpanded, loaded.AllowedRoots);
+                Assert.Equal(expectedExpanded, loaded.DefaultRoot);
+
+                // 2. Re-registering preserves user-customized winauth-url.json
+                string customJson = "{\"AllowedRoots\":[\"%WINAUTH_CUSTOM_SHARE%\"],\"DefaultRoot\":\"%WINAUTH_CUSTOM_SHARE%\"}";
+                File.WriteAllText(expectedJsonPath, customJson);
+                UrlSchemeManager.Register(currentExe);
+                Assert.Equal(customJson, File.ReadAllText(expectedJsonPath));
+
+                // 3. Unregister deletes both registry entry and winauth-url.json
+                UrlSchemeManager.Unregister(currentExe);
+                Assert.False(mockReg.Exists);
+                Assert.False(UrlSchemeManager.IsRegistered(currentExe));
+                Assert.False(File.Exists(expectedJsonPath));
+
+                // 4. Unregister is idempotent when winauth-url.json is already absent
+                UrlSchemeManager.Unregister(currentExe);
+                Assert.False(mockReg.Exists);
+                Assert.False(File.Exists(expectedJsonPath));
+
+                // 5. RepairRegistrationIfStale updates stale exe path without auto-creating winauth-url.json
+                string missingExe = Path.Combine(temp.DirectoryPath, "moved", "WinAuth.exe");
+                mockReg.Exists = true;
+                mockReg.CommandValue = $"\"{missingExe}\" \"%1\"";
+                Assert.True(UrlSchemeManager.RepairRegistrationIfStale(currentExe));
+                Assert.True(UrlSchemeManager.IsRegistered(currentExe));
+                Assert.False(File.Exists(expectedJsonPath));
+            }
+            finally
+            {
+                UrlSchemeManager.RegistryProvider = originalProvider;
+            }
+        }
+
+        [Fact]
+        public void Register_WhenRegistryWriteFails_RollsBackNewlyCreatedJsonButPreservesExistingJson()
+        {
+            using var temp = new TempDirectoryScope("UrlSchemeRollback_");
+            string currentExe = Path.Combine(temp.DirectoryPath, "WinAuth.exe");
+            File.WriteAllText(currentExe, "dummy");
+            string expectedJsonPath = Path.Combine(temp.DirectoryPath, UrlSchemeManager.ConfigFileName);
+
+            var originalProvider = UrlSchemeManager.RegistryProvider;
+            UrlSchemeManager.RegistryProvider = new ThrowingWriteRegistryProvider();
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => UrlSchemeManager.Register(currentExe));
+                Assert.False(File.Exists(expectedJsonPath));
+
+                string userJson = "{\"AllowedRoots\":[\"%APPDATA%\\\\WinAuth\"]}";
+                File.WriteAllText(expectedJsonPath, userJson);
+                Assert.Throws<UnauthorizedAccessException>(() => UrlSchemeManager.Register(currentExe));
+                Assert.True(File.Exists(expectedJsonPath));
+                Assert.Equal(userJson, File.ReadAllText(expectedJsonPath));
+            }
+            finally
+            {
+                UrlSchemeManager.RegistryProvider = originalProvider;
+            }
+        }
+
+        [Fact]
+        public void Unregister_WhenRegistryDeleteFails_StillDeletesUrlConfigJsonAndRethrows()
+        {
+            using var temp = new TempDirectoryScope("UrlSchemeUnregFail_");
+            string currentExe = Path.Combine(temp.DirectoryPath, "WinAuth.exe");
+            File.WriteAllText(currentExe, "dummy");
+            string expectedJsonPath = Path.Combine(temp.DirectoryPath, UrlSchemeManager.ConfigFileName);
+            File.WriteAllText(expectedJsonPath, "{\"AllowedRoots\":[\"%APPDATA%\\\\WinAuth\"]}");
+
+            var originalProvider = UrlSchemeManager.RegistryProvider;
+            UrlSchemeManager.RegistryProvider = new ThrowingDeleteRegistryProvider();
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => UrlSchemeManager.Unregister(currentExe));
+                Assert.False(File.Exists(expectedJsonPath));
+            }
+            finally
+            {
+                UrlSchemeManager.RegistryProvider = originalProvider;
+            }
+        }
+
         [Fact]
         public void WinAuthForm_ExternalProfileConfig_PreservesProfileTitleAcrossLanguageSwitch()
         {
