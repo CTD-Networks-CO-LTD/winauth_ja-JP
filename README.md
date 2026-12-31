@@ -46,8 +46,8 @@
     * 例：`start "" "%~dp0WinAuth\WinAuth.exe" "%~dp0WinAuth\winauth.xml"`
     * `winauth.xml`は、デフォルトでは Windows のローミングプロファイル配下（%AppData%\WinAuth\winauth.xml、例: C:\Users\<ユーザー名>\AppData\Roaming\WinAuth\winauth.xml）に保存されます。
 * **[v4.1.5] カスタムURLスキーム起動に対応（`winauth-ja-jp://`）**
-  * 歯車メニューの「URLスキーム (winauth-ja-jp://) を登録」または `WinAuth.exe --register-url`（解除は `--unregister-url`）により、管理者権限不要（`HKCU`）でブラウザや社内ポータルからのリンク起動が可能
-  * 環境変数 `WINAUTH_ALLOWED_ROOTS`（セミコロン区切り）または `WinAuth.exe` 同階層の `winauth-url.json`（`AllowedRoots` / `DefaultRoot`、環境変数展開対応）で許可したベースフォルダ配下の `winauth.xml` のみを安全に読み込み（例: `winauth-ja-jp://open/project-a`）
+  * 歯車メニューの「URLスキーム (winauth-ja-jp://) を登録」にチェックを付ける（または `WinAuth.exe --register-url`）と、管理者権限不要（`HKCU`）でURLスキームを登録すると同時に、`WinAuth.exe` と同じフォルダに `winauth-url.json` を自動生成します（チェックを外す、または `--unregister-url` 実行時はレジストリ登録と `winauth-url.json` を同時に削除します）
+  * `WinAuth.exe` 同階層の `winauth-url.json`（`AllowedRoots` / `DefaultRoot`、環境変数展開対応）または環境変数 `WINAUTH_ALLOWED_ROOTS`（セミコロン区切り）で許可したベースフォルダ配下の `winauth.xml` のみを安全に読み込み（例: `winauth-ja-jp://open/project-a`）
   * 設定ファイル単位で多重起動を制御するため、異なるプロジェクトの `winauth.xml` は複数ウィンドウで同時表示でき、同一ファイルを再度開いた場合は既存のウィンドウを前面表示
 * **強化されたセキュリティと後方互換性**
   * **WINAUTH4 暗号基盤**: PBKDF2（600,000 反復）による鍵導出と **AES-256-GCM**（認証付き暗号）により、秘密鍵データの機密性と完全性（改ざん検知）を保護
@@ -88,6 +88,64 @@
 5. 登録した認証器を右クリックすると、コードのコピーや詳細設定などのコンテキストメニューが表示されます。
 6. 自動更新を無効にしている場合は、右側のアイコンをクリックすると現在のコードが表示されます。
 7. 歯車（オプション）アイコンからアプリケーション全体の設定を行えます。
+
+### カスタムURLスキーム（`winauth-ja-jp://`）と `winauth-url.json` の設定
+
+ブラウザや社内ポータルサイトのリンクから、プロジェクトごとの `winauth.xml` を指定して WinAuth を直接起動できます。
+
+#### 1. 登録と解除（`winauth-url.json` の自動生成・削除）
+* **登録（チェック ON）**: 画面右下の歯車アイコンから **「URLスキーム (winauth-ja-jp://) を登録」** をクリックしてチェックを付ける（または `WinAuth.exe --register-url` を実行する）と、以下が同時に行われます。
+  1. 現在のユーザーのレジストリ（`HKEY_CURRENT_USER\Software\Classes\winauth-ja-jp`）へのURLスキーム登録（管理者権限不要）
+  2. `WinAuth.exe` と同じフォルダへの設定ファイル **`winauth-url.json`** の自動生成（※すでに `winauth-url.json` が存在する場合は上書きせず既存ファイルを保持します）
+* **解除（チェック OFF）**: もう一度メニューをクリックしてチェックを外す（または `WinAuth.exe --unregister-url` を実行する）と、上記レジストリキーと `WinAuth.exe` 同階層の **`winauth-url.json`** が両方とも削除されます。
+  * ※編集した `winauth-url.json` の設定を残したい場合は、チェックを外す前に別名で控えを保存してください。
+
+#### 2. `winauth-url.json` とは？（役割と設定項目）
+`winauth-url.json` は、悪意のあるWebサイト等から無関係なフォルダや不正なネットワーク共有上のファイルを開かれないよう、**「URL経由で開くことを許可するベースフォルダ」を指定するためのホワイトリスト設定ファイル**です。
+
+登録時に自動生成される初期内容は以下の通りです（環境変数 `%APPDATA%` を使用するため、特定のユーザー名に依存しません）。`%APPDATA%\WinAuth\project-a\winauth.xml` のように既定フォルダ内にサブフォルダを作って管理する場合は、編集なしですぐに利用できます。
+
+```json
+{
+  "AllowedRoots": [
+    "%APPDATA%\\WinAuth"
+  ],
+  "DefaultRoot": "%APPDATA%\\WinAuth"
+}
+```
+
+| 項目名 | 必須 | 説明 |
+| --- | :---: | --- |
+| `AllowedRoots` | ○ | URL経由での `winauth.xml` 読み込みを許可するベースフォルダの一覧（配列）。複数指定可能で、`%APPDATA%` や `%USERPROFILE%` などの環境変数が利用できます。 |
+| `DefaultRoot` | 任意 | `winauth-ja-jp://open/project-a` のように相対パスで呼び出した際の基準フォルダです。省略時は `AllowedRoots` の先頭フォルダが使用されます（`AllowedRoots` に含まれるパスを指定してください）。 |
+
+#### 3. 複数フォルダや共有フォルダを許可する記述例
+社内共有フォルダやドキュメント配下の複数プロファイルを扱う場合は、`winauth-url.json` をテキストエディタ（文字コード UTF-8、最大 64KB）で開き、以下のようにフォルダを追加します（JSON の仕様上、パス区切りの `\` は `\\` と2つ重ねて記述します）。
+
+```json
+{
+  "AllowedRoots": [
+    "%APPDATA%\\WinAuth",
+    "%USERPROFILE%\\Documents\\WinAuthProfiles",
+    "\\\\%WINAUTH_FILESERVER%\\Shared\\WinAuth"
+  ],
+  "DefaultRoot": "%USERPROFILE%\\Documents\\WinAuthProfiles"
+}
+```
+
+* 環境変数 `WINAUTH_ALLOWED_ROOTS`（`;` 区切り）が設定されている場合は、`winauth-url.json` の `AllowedRoots` と合算して許可されます。
+
+#### 4. リンクURLの指定例
+| 指定するURLの例 | 開かれる設定ファイル |
+| --- | --- |
+| `winauth-ja-jp://open` | 通常の既定設定ファイル（起動済みの場合はウィンドウを前面表示） |
+| `winauth-ja-jp://open/project-a` | `<DefaultRoot>\project-a\winauth.xml` |
+| `winauth-ja-jp://open?target=team-b/custom.xml` | `<DefaultRoot>\team-b\custom.xml` |
+| `winauth-ja-jp://open?config=<URLエンコード済みフルパス>` | `AllowedRoots` 配下にある指定 `.xml` ファイル |
+
+#### 5. エラーが表示された場合の確認ポイント
+* **「許可されたベースパス（AllowedRoots）が設定されていません」**: `WinAuth.exe` と同じフォルダに `winauth-url.json` があるか、JSON の書式エラー（`\` を `\\` にしていない、括弧やカンマの不足など）がないか確認してください。
+* **「許可されたフォルダ外の設定ファイルは開けません」**: 開こうとしている `.xml` ファイルの親フォルダが `winauth-url.json` の `AllowedRoots` に含まれているか、拡張子が `.xml` になっているか確認してください。
 
 ---
 

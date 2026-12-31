@@ -600,10 +600,10 @@ Now is a good time to make a backup. Click the Options icon and choose Export.</
     <value>Register URL Scheme (winauth-ja-jp://)</value>
   </data>
   <data name="UrlSchemeRegistered" xml:space="preserve">
-    <value>Registered URL scheme (winauth-ja-jp://) for the current user.</value>
+    <value>Registered URL scheme (winauth-ja-jp://) for the current user and prepared winauth-url.json.</value>
   </data>
   <data name="UrlSchemeUnregistered" xml:space="preserve">
-    <value>Unregistered URL scheme (winauth-ja-jp://).</value>
+    <value>Unregistered URL scheme (winauth-ja-jp://) and deleted winauth-url.json.</value>
   </data>
   <data name="UrlSchemeErrorInvalidUri" xml:space="preserve">
     <value>Invalid URL scheme format. Please use winauth-ja-jp://open/...</value>
